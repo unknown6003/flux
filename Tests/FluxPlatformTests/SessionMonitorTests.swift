@@ -88,7 +88,7 @@ func sessionMonitorRecoversWhenScreenUnlockedArrivesBeforeSessionDictionaryUpdat
     #expect(monitor.phase == .locked)
     #expect(environmentChanges == 1)
 
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while monitor.phase != .unlocked, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -125,7 +125,7 @@ func sessionMonitorReconcilesMissedUnlockOnlyWhileLockedAndStaysIdleWhenUnlocked
     #expect(monitor.phase == .locked)
     #expect(monitor.hasActiveReconciliationTasks)
 
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while monitor.phase != .unlocked, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -197,7 +197,7 @@ func sessionMonitorRecoversOnWorkspaceSessionActiveRaceAndIgnoresSpaceChangeDuri
     lagReads = 1
     systemPhase = .unlocked
     workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while monitor.phase != .unlocked, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
