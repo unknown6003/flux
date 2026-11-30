@@ -50,6 +50,7 @@ private actor NativeUpdates: UpdateBackend {
     private let changed: @MainActor () -> Void
     private let readyToQuit: @MainActor () -> Void
     private let manualInstall: @MainActor (URL) -> Void
+    private let onFailure: @MainActor (UpdateFailure) -> Void
     private var work: Task<Void, Never>?
     private var schedule: Task<Void, Never>?
     private var release: ReleaseManifest?
@@ -60,16 +61,20 @@ private actor NativeUpdates: UpdateBackend {
 
     public convenience init(version: String, installURL: URL, changed: @escaping @MainActor () -> Void,
                             readyToQuit: @escaping @MainActor () -> Void,
-                            manualInstall: @escaping @MainActor (URL) -> Void) {
+                            manualInstall: @escaping @MainActor (URL) -> Void,
+                            onFailure: @escaping @MainActor (UpdateFailure) -> Void = { _ in }) {
         self.init(version: version, installURL: installURL, backend: NativeUpdates(),
-                  changed: changed, readyToQuit: readyToQuit, manualInstall: manualInstall)
+                  changed: changed, readyToQuit: readyToQuit, manualInstall: manualInstall,
+                  onFailure: onFailure)
     }
 
     init(version: String, installURL: URL, backend: any UpdateBackend,
          changed: @escaping @MainActor () -> Void, readyToQuit: @escaping @MainActor () -> Void,
-         manualInstall: @escaping @MainActor (URL) -> Void) {
+         manualInstall: @escaping @MainActor (URL) -> Void,
+         onFailure: @escaping @MainActor (UpdateFailure) -> Void = { _ in }) {
         current = ReleaseVersion(version); self.installURL = installURL; self.backend = backend
         self.changed = changed; self.readyToQuit = readyToQuit; self.manualInstall = manualInstall
+        self.onFailure = onFailure
     }
 
     deinit { work?.cancel(); schedule?.cancel() }
@@ -114,7 +119,11 @@ private actor NativeUpdates: UpdateBackend {
             if checking, userInitiated { userRequested = true; set(.checking) }
             return
         }
-        guard let current else { set(.failed(code: "update.version")); return }
+        guard let current else {
+            set(.failed(code: "update.version"))
+            onFailure(.invalidVersion)
+            return
+        }
         checking = true; userRequested = userInitiated
         if userInitiated { set(.checking) }
         let backend = backend
@@ -168,10 +177,12 @@ private actor NativeUpdates: UpdateBackend {
                         guard self.active, !Task.isCancelled else { return }
                         self.work = nil
                         self.set(.failed(code: "update.download"))
+                        self.onFailure(.download)
                     }
                 } else {
                     self.work = nil
                     self.set(.failed(code: "update.install"))
+                    self.onFailure(.install)
                 }
             }
         }

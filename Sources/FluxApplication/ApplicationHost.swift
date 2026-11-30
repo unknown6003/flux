@@ -24,7 +24,8 @@ import FluxUI
     private lazy var updates: UpdateCoordinator = UpdateCoordinator(version: session.version.version,
         installURL: bundle.bundleURL, changed: { [weak self] in self?.settings.refresh() },
         readyToQuit: { [weak self] in self?.quit() },
-        manualInstall: { [weak self] in self?.open($0) })
+        manualInstall: { [weak self] in self?.open($0) },
+        onFailure: { [weak self] in self?.failure(.update($0)) })
     private lazy var notch: NotchSubsystem = NotchSubsystem(preferences: session.preferences, files: session.files,
         mediaScript: bundle.bundleURL.appendingPathComponent("Contents/Resources/mediaremote-adapter.pl"),
         mediaFramework: bundle.bundleURL.appendingPathComponent("Contents/Frameworks/MediaRemoteAdapter.framework"),
@@ -72,6 +73,7 @@ import FluxUI
         menuBar.onOverflow = { [weak self] in self?.notch.setOverflowCount($0) }
         lockScreen.onChange = { [weak self] in self?.settings.refresh() }
         lockScreen.onTransport = { [weak self] in self?.notch.sendLockScreenTransport($0) }
+        lockScreen.onFailure = { [weak self] in self?.failure(.runtime(.lockScreen($0))) }
         shortcuts.start()
         notch.start()
         // A synchronous first menu-bar scan can now publish its overflow.
@@ -93,6 +95,7 @@ import FluxUI
         menuBar.onAction = nil; menuBar.onChange = nil; menuBar.onOverflow = nil
         lockScreen.onChange = nil
         lockScreen.onTransport = nil
+        lockScreen.onFailure = nil
         do { try await menuBar.stop() } catch { failure(.menuBarRecovery) }
         session.finish()
     }

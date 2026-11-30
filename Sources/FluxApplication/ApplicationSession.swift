@@ -53,7 +53,8 @@ public final class ApplicationSession {
         previousCameraWasRunning = defaults.object(forKey: Self.cameraKey) as? Bool == true
         defaults.set(true, forKey: Self.openKey)
         defaults.set(false, forKey: Self.cameraKey)
-        usage = UsageCollection(defaults: defaults)
+        usage = UsageCollection(defaults: defaults,
+                                release: UsageAppRelease(version: version.version, build: version.build))
     }
 
     /// Call after the status item, shortcuts and feature owners are usable.

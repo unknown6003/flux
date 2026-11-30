@@ -4,7 +4,7 @@ Status: the Swift 6 client, transport and always-on controller are implemented. 
 
 ## Data
 
-Product code can submit only `UsageEvent` values. The types have no arbitrary strings or property dictionaries. Allowed data is feature names, action names, result codes and fixed failure codes. Each batch adds event UUIDs, timestamps, a random usage ID, and explicit no-profile and no-GeoIP properties. The project token selects the ingestion project.
+Product code can submit only `UsageEvent` values. The types have no arbitrary strings or property dictionaries. Allowed data is feature names, action names, result codes, fixed failure codes with fixed subsystem/summary labels, and validated Flux app version/build strings (`app_version`, `app_build`). Each batch adds event UUIDs, timestamps, a random usage ID, and explicit no-profile and no-GeoIP properties. The project token selects the ingestion project.
 
 The ID is independent of an account, hardware, device identifiers and the operating-system user. It still links events from that installation. Settings has no reset control. Do not call linked records unlinkable or promise server deletion.
 
@@ -62,9 +62,10 @@ The encoders support usage events, presentation flags, experiment exposures/conv
 
 ApplicationHost routes its existing failure callback through the collector
 before calling the local reporter. The exhaustive mapping accepts only typed
-ApplicationFailure cases. Settings save, login, clipboard, recovery, timer and
-link failures have fixed codes; runtime and widget failures share the coarse
-serviceUnavailable code. It reads no error object, title, URL, item or payload.
+ApplicationFailure cases. Settings, lock-screen, runtime-service, widget,
+updater, menu-bar recovery, timer, and link failures each map to their own
+fixed failure code, fixed subsystem label, and fixed human-readable summary in
+`$exception_list`. It reads no raw error object, title, URL, item or payload.
 Before `start()`, the host still invokes the local reporter without constructing a client.
 Native CI 42561810305 at 283d50c completed both host checks. The enabled
 check entered ApplicationHost.report, used the real collector and encoder,

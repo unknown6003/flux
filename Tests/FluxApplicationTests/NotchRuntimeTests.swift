@@ -139,5 +139,65 @@ struct NotchRuntimeTests {
         #expect(failures == [.devices, .devices, .devices])
     }
 
+    @Test @MainActor func repeatedVolumeFailuresAreLatchedAcrossRefreshesUntilVolumeAdjustmentSucceeds() throws {
+        _ = NSApplication.shared
+        let domain = "org.fluxfixture.runtime.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let preferences = PreferenceStore(defaults: defaults, domain: domain, evidence: .init())
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("flux-runtime-\(UUID())")
+        var failures: [NotchRuntimeFailure] = []
+        let runtime = NotchRuntime(preferences: preferences, files: .init(applicationSupport: root),
+            mediaScript: root, mediaFramework: root,
+            callbacks: .init(report: { failures.append($0) },
+                event: { _ in }, battery: { _ in }, volume: { _, _ in }, device: { _ in }, compactAction: { _ in },
+                cameraRunning: { _ in }, accessChanged: {}, phaseChanged: { _ in },
+                presenting: { _ in }, environmentChanged: {},
+                makeAdditionalService: { _ in throw TestFailure.unexpectedFactory }),
+            permission: { _ in .notAllowed }, serviceOverride: { _ in RuntimeLease(onStop: {}) })
+        defer { runtime.stop() }
+        runtime.begin(phase: .unlocked)
+        #expect(runtime.activeServices.contains(.volume))
+        runtime.reportServiceFailure(.volume)
+        runtime.refresh()
+        runtime.reportServiceFailure(.volume)
+        // Staying active across refresh() must not clear the volume failure latch.
+        #expect(failures == [.service(.volume)])
+        // Once a volume adjustment succeeds, a later failure reports once again.
+        runtime.recordVolumeAdjustmentSucceeded()
+        runtime.reportServiceFailure(.volume)
+        #expect(failures == [.service(.volume), .service(.volume)])
+    }
+
+    @Test @MainActor func lockScreenFailurePreservesSpecificLockScreenServiceError() throws {
+        _ = NSApplication.shared
+        let domain = "org.fluxfixture.runtime.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let preferences = PreferenceStore(defaults: defaults, domain: domain, evidence: .init())
+        try preferences.set(true, for: Preferences.lockScreenEnabled)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("flux-runtime-\(UUID())")
+        var failures: [NotchRuntimeFailure] = []
+        var nextError: LockScreenServiceError = .presentation
+        let runtime = NotchRuntime(preferences: preferences, files: .init(applicationSupport: root),
+            mediaScript: root, mediaFramework: root,
+            callbacks: .init(report: { failures.append($0) },
+                event: { _ in }, battery: { _ in }, volume: { _, _ in }, device: { _ in }, compactAction: { _ in },
+                cameraRunning: { _ in }, accessChanged: {}, phaseChanged: { _ in },
+                presenting: { _ in }, environmentChanged: {},
+                makeAdditionalService: { _ in throw nextError }),
+            permission: { _ in .notAllowed }, serviceOverride: { service in
+                if service == .lockScreen { throw nextError }
+                return RuntimeLease(onStop: {})
+            })
+        defer { runtime.stop() }
+        runtime.begin(phase: .unlocked)
+        runtime.refresh()
+        #expect(failures == [.lockScreen(.presentation)])
+        nextError = .cleanup
+        runtime.retry(.lockScreen)
+        #expect(failures == [.lockScreen(.presentation), .lockScreen(.cleanup)])
+    }
+
     private enum TestFailure: Error { case unexpectedFactory }
 }

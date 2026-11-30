@@ -4,7 +4,7 @@ import FluxPlatform
 import FluxUI
 import OSLog
 
-public enum LockScreenServiceError: Error { case unavailable, busy, presentation }
+public enum LockScreenServiceError: Error, Equatable, Sendable { case unavailable, busy, presentation, cleanup }
 
 /// Local state, sound effects, backdrop/depth composition, and window lifetime
 /// for Flux on the lock screen.
@@ -13,8 +13,10 @@ public enum LockScreenServiceError: Error { case unavailable, busy, presentation
 
     public var onChange: (@MainActor () -> Void)?
     public var onTransport: (@MainActor (LockScreenTransportAction) -> Void)?
+    public var onFailure: (@MainActor (LockScreenServiceError) -> Void)?
     public var capability: LockScreenCapability { failureCode == nil ? availability() : .unavailable }
     public private(set) var failureCode: String?
+    private var creatingHandle = false
     private let preferences: PreferenceStore
     private let availability: @MainActor () -> LockScreenCapability
     private let geometry: @MainActor () -> LockScreenGeometry?
@@ -143,19 +145,23 @@ public enum LockScreenServiceError: Error { case unavailable, busy, presentation
     }
 
     public func makeHandle() throws -> any FeatureServiceHandle {
-        guard enabled, capability == .available else { throw LockScreenServiceError.unavailable }
+        guard enabled else { throw LockScreenServiceError.unavailable }
+        if let failureCode { throw Self.serviceError(for: failureCode) }
+        guard availability() == .available else { throw LockScreenServiceError.unavailable }
         guard handleID == nil else { throw LockScreenServiceError.busy }
         let id = UUID()
         handleID = id
+        creatingHandle = true
+        defer { creatingHandle = false }
         windows.appearance = Self.appearance(preferences.value(for: Preferences.appearance))
         syncBiometry()
         prewarmBackdropIfNeeded()
         render()
-        guard failureCode == nil else {
+        if let failureCode {
             clearBiometryObserver()
             clearKeyboardObserver()
             handleID = nil
-            throw LockScreenServiceError.presentation
+            throw Self.serviceError(for: failureCode)
         }
         return LockScreenLifetime { [weak self] in self?.stop(id) }
     }
@@ -636,7 +642,16 @@ public enum LockScreenServiceError: Error { case unavailable, busy, presentation
         let changed = failureCode != code
         failureCode = code
         clearArtwork()
-        if changed { onChange?() }
+        if changed {
+            onChange?()
+            if !creatingHandle {
+                onFailure?(Self.serviceError(for: code))
+            }
+        }
+    }
+
+    private static func serviceError(for code: String) -> LockScreenServiceError {
+        code == "lock.cleanup" ? .cleanup : .presentation
     }
 
     /// Pill caption: battery and level HUDs stay out, text is trailing or leading, symbol from leading wing.

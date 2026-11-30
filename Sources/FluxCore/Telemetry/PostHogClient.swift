@@ -9,6 +9,7 @@ public actor PostHogClient {
     private let transport: any UsageTransport
     private let flushDelay: Duration
     private let isVerification: Bool
+    private let release: UsageAppRelease?
     private var identity: UsageIdentity
     private var enabled = true
     private var generation = UUID()
@@ -28,7 +29,8 @@ public actor PostHogClient {
 
     public init(
         projectToken: String, identity: UsageIdentity, transport: any UsageTransport,
-        flushDelay: Duration = .seconds(30), isVerification: Bool = false
+        flushDelay: Duration = .seconds(30), isVerification: Bool = false,
+        release: UsageAppRelease? = nil
     ) throws {
         _ = try UsageBatchEncoder.encode([], identity: identity, projectToken: projectToken)
         self.projectToken = projectToken
@@ -36,6 +38,7 @@ public actor PostHogClient {
         self.transport = transport
         self.flushDelay = flushDelay
         self.isVerification = isVerification
+        self.release = release
     }
 
     deinit {
@@ -50,7 +53,7 @@ public actor PostHogClient {
         PerformanceTrace.record(.usageRecordAdmitted)
 #endif
         if events.count == Self.eventLimit { events.removeFirst() }
-        events.append(UsageRecord(event: event, assignments: usedAssignments, isVerification: isVerification))
+        events.append(UsageRecord(event: event, assignments: usedAssignments, isVerification: isVerification, release: release))
         schedule()
     }
 
@@ -80,7 +83,7 @@ public actor PostHogClient {
         let record = UsageRecord(id: submission.id,
             event: .surveyAnswered(survey: FluxRatingSurvey.surveyID, question: FluxRatingSurvey.questionID,
                                    rating: submission.rating, submission: submission.id),
-            assignments: usedAssignments, isVerification: isVerification)
+            assignments: usedAssignments, isVerification: isVerification, release: release)
         guard let body = try? UsageBatchEncoder.encode([record], identity: identity, projectToken: projectToken)
         else { return .failed }
         scheduled?.cancel(); scheduled = nil
@@ -109,7 +112,7 @@ public actor PostHogClient {
         if !exposures.contains(key), admitRecord() {
             exposures.insert(key)
             if events.count == Self.eventLimit { events.removeFirst() }
-            events.append(UsageRecord(event: .exposure(flag, variant), assignments: usedAssignments, isVerification: isVerification))
+            events.append(UsageRecord(event: .exposure(flag, variant), assignments: usedAssignments, isVerification: isVerification, release: release))
             schedule()
         }
         return variant

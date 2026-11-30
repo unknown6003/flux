@@ -156,13 +156,7 @@ import OSLog
 #endif
 
     private func record(_ failure: ApplicationFailure) {
-        let code: String = switch failure {
-        case .settings: "native.settings.failed"
-        case .runtime: "native.feature.failed"
-        case .menuBarRecovery: "native.menu.recovery"
-        case .timer: "native.timer.failed"
-        case .link: "native.link.failed"
-        }
-        logger.error("\(code, privacy: .public)")
+        let code = failure.usageCode
+        logger.error("native.failure subsystem=\(code.subsystem, privacy: .public) code=\(code.rawValue, privacy: .public)")
     }
 }

@@ -46,6 +46,7 @@ public extension MenuBarService {
 @MainActor public protocol LockScreenService: AnyObject {
     var onChange: (@MainActor () -> Void)? { get set }
     var onTransport: (@MainActor (LockScreenTransportAction) -> Void)? { get set }
+    var onFailure: (@MainActor (LockScreenServiceError) -> Void)? { get set }
     var capability: LockScreenCapability { get }
     var failureCode: String? { get }
     func makeHandle() throws -> any FeatureServiceHandle
@@ -57,16 +58,52 @@ public extension MenuBarService {
     func stop()
 }
 
+public enum UpdateFailure: Sendable, Equatable {
+    case invalidVersion, download, install
+}
+
 public enum ApplicationFailure: Sendable {
-    case settings(SettingsFailure), runtime(NotchRuntimeFailure)
+    case settings(SettingsFailure), runtime(NotchRuntimeFailure), update(UpdateFailure)
     case menuBarRecovery, timer, link
 
-    var usageCode: UsageEvent.Failure {
+    public var usageCode: UsageEvent.Failure {
         switch self {
         case .settings(.saveFailed): .preferenceSaveFailed
         case .settings(.loginItemFailed): .loginItemFailed
         case .settings(.clipboardFailed): .clipboardFailed
-        case .runtime: .serviceUnavailable
+        case .runtime(.lockScreen(.unavailable)): .lockScreenUnavailable
+        case .runtime(.lockScreen(.busy)): .lockScreenBusy
+        case .runtime(.lockScreen(.presentation)): .lockScreenPresentationFailed
+        case .runtime(.lockScreen(.cleanup)): .lockScreenCleanupFailed
+        case .runtime(.service(.lockScreen)): .lockScreenUnavailable
+        case .runtime(.service(.volume)): .volumeControlFailed
+        case .runtime(.service(.camera)): .cameraServiceFailed
+        case .runtime(.service(.clipboard)): .clipboardServiceFailed
+        case .runtime(.service(.media)): .mediaServiceFailed
+        case .runtime(.service(.calendar)): .calendarServiceFailed
+        case .runtime(.service(.battery)): .batteryServiceFailed
+        case .runtime(.service(.devices)): .devicesServiceFailed
+        case .runtime(.widget(.mediaCommand)): .mediaCommandFailed
+        case .runtime(.widget(.mediaOpenSource)): .mediaOpenSourceFailed
+        case .runtime(.widget(.calendarOpen)): .calendarOpenFailed
+        case .runtime(.widget(.clipboardCapture)): .clipboardCaptureFailed
+        case .runtime(.widget(.clipboardRestore)): .clipboardRestoreFailed
+        case .runtime(.widget(.clipboardCaptureDropped)): .clipboardCaptureDropped
+        case .runtime(.widget(.clipboardCopy)): .clipboardCopyFailed
+        case .runtime(.widget(.clipboardRemove)): .clipboardRemoveFailed
+        case .runtime(.widget(.clipboardClear)): .clipboardClearFailed
+        case .runtime(.widget(.clipboardOpenLink)): .clipboardOpenLinkFailed
+        case .runtime(.widget(.shelfLoad)): .shelfLoadFailed
+        case .runtime(.widget(.shelfCopy)): .shelfCopyFailed
+        case .runtime(.widget(.shelfBusy)): .shelfBusy
+        case .runtime(.widget(.shelfDropLimited)): .shelfDropLimited
+        case .runtime(.widget(.shelfOpen)): .shelfOpenFailed
+        case .runtime(.widget(.shelfShare)): .shelfShareFailed
+        case .runtime(.widget(.shelfPasteboard)): .shelfPasteboardFailed
+        case .runtime(.widget(.shelfRemove)): .shelfRemoveFailed
+        case .update(.invalidVersion): .updateVersionInvalid
+        case .update(.download): .updateDownloadFailed
+        case .update(.install): .updateInstallFailed
         case .menuBarRecovery: .visibilityUnavailable
         case .timer: .timerFailed
         case .link: .linkFailed

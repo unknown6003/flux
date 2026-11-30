@@ -65,7 +65,12 @@ import Testing
 }
 
 @Test func manualErrorGroupingUsesCodesAndNeverErrorDescriptions() throws {
-    let data = try UsageBatchEncoder.encode([UsageRecord(event: .failed(.permissionDenied))], identity: UsageIdentity(), projectToken: "phc_fixture")
+    let release = try #require(UsageAppRelease(version: "0.23.3", build: "933"))
+    let data = try UsageBatchEncoder.encode(
+        [UsageRecord(event: .failed(.permissionDenied), release: release)],
+        identity: UsageIdentity(),
+        projectToken: "phc_fixture"
+    )
     let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     let batch = try #require(object["batch"] as? [[String: Any]])
     #expect(batch[0]["event"] as? String == "$exception")
@@ -73,8 +78,28 @@ import Testing
     let exceptions = try #require(properties["$exception_list"] as? [[String: Any]])
     #expect(exceptions.count == 1)
     #expect(Set(exceptions[0].keys) == ["type", "value", "mechanism"])
-    #expect(exceptions[0]["value"] as? String == "permissionDenied")
+    #expect(exceptions[0]["type"] as? String == "FluxPermissionFailure")
+    #expect(exceptions[0]["value"] as? String == "permissionDenied: Required macOS permission was denied")
+    #expect(properties["failure_code"] as? String == "permissionDenied")
+    #expect(properties["failure_subsystem"] as? String == "permissions")
+    #expect(properties["app_version"] as? String == "0.23.3")
+    #expect(properties["app_build"] as? String == "933")
     #expect(properties["$exception_fingerprint"] as? String == "flux.permissionDenied")
+}
+
+@Test func everyFailureCodeHasDescriptiveSubsystemTypeAndSummary() {
+    for failure in UsageEvent.Failure.allCases {
+        #expect(!failure.subsystem.isEmpty)
+        #expect(failure.exceptionType.hasPrefix("Flux"))
+        #expect(failure.exceptionType.hasSuffix("Failure"))
+        #expect(!failure.summary.isEmpty)
+        #expect(!failure.summary.contains("@"))
+    }
+    #expect(UsageAppRelease(version: "0.23.3", build: "933") != nil)
+    #expect(UsageAppRelease(version: "Development", build: "0") != nil)
+    #expect(UsageAppRelease(version: "0.23.3 (user@example.com)", build: "933") == nil)
+    #expect(UsageAppRelease(version: "0.23.3", build: "abc") == nil)
+    #expect(UsageAppRelease(version: "", build: "1") == nil)
 }
 
 @Test func surveysAcceptFixedRatingsAndOpaqueQuestionIdentifiersOnly() throws {

@@ -78,6 +78,7 @@ private actor HostUsageTransport: UsageTransport {
 @MainActor private final class HostFixtureLockScreen: LockScreenService {
     var onChange: (@MainActor () -> Void)?
     var onTransport: (@MainActor (LockScreenTransportAction) -> Void)?
+    var onFailure: (@MainActor (LockScreenServiceError) -> Void)?
     var capability: LockScreenCapability { .unavailable }
     var failureCode: String? { nil }
     func makeHandle() throws -> any FeatureServiceHandle {
@@ -124,9 +125,47 @@ struct ApplicationHostTests {
         #expect(batch.first?["event"] as? String == "$exception")
         let properties = try #require(batch.first?["properties"] as? [String: Any])
         #expect(properties["failure_code"] as? String == "preferenceSaveFailed")
-        #expect(Set(properties.keys) == Set(["failure_code", "$process_person_profile", "$geoip_disable",
+        #expect(properties["failure_subsystem"] as? String == "settings")
+        let exceptions = try #require(properties["$exception_list"] as? [[String: Any]])
+        #expect(exceptions.first?["type"] as? String == "FluxSettingsFailure")
+        #expect(exceptions.first?["value"] as? String == "preferenceSaveFailed: Failed to save user preferences")
+        #expect(Set(properties.keys) == Set(["failure_code", "failure_subsystem", "$process_person_profile", "$geoip_disable",
                                            "$exception_list", "$exception_fingerprint"]))
         #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
+    @Test @MainActor func everyApplicationFailureMapsToASpecificDescriptiveCode() {
+        let cases: [ApplicationFailure] = [
+            .settings(.saveFailed), .settings(.loginItemFailed), .settings(.clipboardFailed),
+            .runtime(.lockScreen(.unavailable)), .runtime(.lockScreen(.busy)),
+            .runtime(.lockScreen(.presentation)), .runtime(.lockScreen(.cleanup)),
+            .runtime(.service(.camera)), .runtime(.service(.clipboard)), .runtime(.service(.media)),
+            .runtime(.service(.calendar)), .runtime(.service(.battery)), .runtime(.service(.devices)),
+            .runtime(.service(.volume)), .runtime(.service(.lockScreen)),
+            .runtime(.widget(.mediaCommand)), .runtime(.widget(.mediaOpenSource)),
+            .runtime(.widget(.calendarOpen)),
+            .runtime(.widget(.clipboardCapture)), .runtime(.widget(.clipboardRestore)),
+            .runtime(.widget(.clipboardCaptureDropped)), .runtime(.widget(.clipboardCopy)),
+            .runtime(.widget(.clipboardRemove)), .runtime(.widget(.clipboardClear)),
+            .runtime(.widget(.clipboardOpenLink)),
+            .runtime(.widget(.shelfLoad)), .runtime(.widget(.shelfCopy)), .runtime(.widget(.shelfBusy)),
+            .runtime(.widget(.shelfDropLimited)), .runtime(.widget(.shelfOpen)),
+            .runtime(.widget(.shelfShare)), .runtime(.widget(.shelfPasteboard)),
+            .runtime(.widget(.shelfRemove)),
+            .update(.invalidVersion), .update(.download), .update(.install),
+            .menuBarRecovery, .timer, .link,
+        ]
+        for failure in cases {
+            let code = failure.usageCode
+            #expect(code != .serviceUnavailable)
+            #expect(!code.subsystem.isEmpty)
+            #expect(!code.summary.isEmpty)
+        }
+        #expect(ApplicationFailure.runtime(.lockScreen(.presentation)).usageCode == .lockScreenPresentationFailed)
+        #expect(ApplicationFailure.runtime(.lockScreen(.cleanup)).usageCode == .lockScreenCleanupFailed)
+        #expect(ApplicationFailure.runtime(.service(.volume)).usageCode == .volumeControlFailed)
+        #expect(ApplicationFailure.runtime(.widget(.clipboardRestore)).usageCode == .clipboardRestoreFailed)
+        #expect(ApplicationFailure.update(.install).usageCode == .updateInstallFailed)
     }
 
     @Test @MainActor func offFeatureStartupAndSettingsVisitsUseTheRealHostAndStopBeforeSessionFinish() async throws {

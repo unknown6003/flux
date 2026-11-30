@@ -8,10 +8,11 @@ public enum FluxUsageProject {
 }
 
 extension UsageCollection {
-    public convenience init(defaults: UserDefaults = .standard) {
+    public convenience init(defaults: UserDefaults = .standard, release: UsageAppRelease? = nil) {
         self.init(defaults: defaults) { identity in
             try PostHogClient(projectToken: FluxUsageProject.token, identity: identity,
-                              transport: NativeUsageTransport(region: FluxUsageProject.region))
+                              transport: NativeUsageTransport(region: FluxUsageProject.region),
+                              release: release)
         }
     }
 }

@@ -3,8 +3,9 @@ import FluxCore
 import FluxPlatform
 import FluxUI
 
-public enum NotchRuntimeFailure: Sendable {
+public enum NotchRuntimeFailure: Sendable, Equatable {
     case service(FeatureService)
+    case lockScreen(LockScreenServiceError)
     case widget(WidgetFailure)
 }
 
@@ -267,11 +268,28 @@ public final class NotchRuntime: WidgetEffects {
         if next.phase == .locked, config.notchEnabled, config.lockScreenEnabled, config.lockScreenMediaEnabled {
             if lockCommands == nil { lockCommands = MediaCommandAuthorization() }
         } else { lockCommands?.revoke(); lockCommands = nil }
-        let failed = services.apply(next)
-        reportedServiceFailures.subtract(services.active)
-        for failure in failed where reportedServiceFailures.insert(failure).inserted {
-            callbacks.report(.service(failure))
+        let previouslyActive = services.active
+        let failed = services.applyDetailed(next)
+        let newlyStarted = services.active.subtracting(previouslyActive)
+        reportedServiceFailures.subtract(newlyStarted)
+        for service in FeatureService.allCases {
+            if let error = failed[service] {
+                reportServiceFailure(service, error: error)
+            }
         }
+    }
+
+    func reportServiceFailure(_ service: FeatureService, error: (any Error)? = nil) {
+        guard reportedServiceFailures.insert(service).inserted else { return }
+        if service == .lockScreen, let lockError = error as? LockScreenServiceError {
+            callbacks.report(.lockScreen(lockError))
+        } else {
+            callbacks.report(.service(service))
+        }
+    }
+
+    func recordVolumeAdjustmentSucceeded() {
+        reportedServiceFailures.remove(.volume)
     }
 
     private func makeService(_ service: FeatureService) throws -> any FeatureServiceHandle {
@@ -283,9 +301,12 @@ public final class NotchRuntime: WidgetEffects {
         case .calendar: return widgets.startCalendarFeed()
         case .battery: return BatteryFeed(onChange: callbacks.battery)
         case .volume:
-            let feed = SoundHUDFeed(receive: callbacks.volume,
+            let feed = SoundHUDFeed(receive: { [weak self] state, forced in
+                                        if forced { self?.recordVolumeAdjustmentSucceeded() }
+                                        self?.callbacks.volume(state, forced)
+                                    },
                                     receiveBrightness: callbacks.brightness,
-                                    failed: { [weak self] in self?.callbacks.report(.service(.volume)) })
+                                    failed: { [weak self] in self?.reportServiceFailure(.volume) })
             volumeFeed = feed
             return feed
         case .devices: return DeviceFeed(receive: callbacks.device)

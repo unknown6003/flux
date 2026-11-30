@@ -204,6 +204,8 @@ import FluxPlatform
             var created = 0
             let service = NativeLockScreenService(preferences: preferences, availability: { .available },
                 makeBridge: { created += 1; return bridge }, geometry: { fixtureGeometry(screen) }, unlockSound: {})
+            var reportedErrors: [LockScreenServiceError] = []
+            service.onFailure = { reportedErrors.append($0) }
             let handle = try service.makeHandle()
             defer { handle.stop() }
             service.setPhase(.locked)
@@ -211,10 +213,12 @@ import FluxPlatform
             bridge.failDetach = true
             service.setPhase(.unlocked)
             #expect(service.failureCode == "lock.cleanup")
+            #expect(reportedErrors == [.cleanup])
             #expect(bridge.detaches == 1)
             service.setPhase(.locked)
             service.configure()
             service.receive(.media(.unavailable))
+            #expect(reportedErrors == [.cleanup])
             #expect(created == 1)
             #expect(bridge.detaches == 1)
             bridge.failDetach = false

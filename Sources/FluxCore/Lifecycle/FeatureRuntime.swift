@@ -21,14 +21,21 @@
     /// change. It does not stop independent features from starting.
     @discardableResult
     public func apply(_ demand: FeatureDemand) -> Set<FeatureService> {
+        Set(applyDetailed(demand).keys)
+    }
+
+    /// Same transition as `apply(_:)`, preserving the thrown error for each
+    /// service that failed to start.
+    @discardableResult
+    public func applyDetailed(_ demand: FeatureDemand) -> [FeatureService: any Error] {
         let changes = ServiceChanges(active: active, requested: demand.services)
         for service in changes.stop {
             handles.removeValue(forKey: service)?.stop()
         }
-        var failed: Set<FeatureService> = []
+        var failed: [FeatureService: any Error] = [:]
         for service in changes.start {
             do { handles[service] = try factory(service) }
-            catch { failed.insert(service) }
+            catch { failed[service] = error }
         }
         return failed
     }
