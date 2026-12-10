@@ -381,7 +381,7 @@ class TrackedFileGates(unittest.TestCase):
                     self.assertTrue((ROOT / match.group(1)).is_file(), "referenced script is missing")
 
     def test_no_pycache_directories_in_worktree(self):
-        if not sys.dont_write_bytecode:
+        if not sys.flags.dont_write_bytecode:
             self.skipTest("bytecode writing is enabled; run with PYTHONDONTWRITEBYTECODE=1 python3 -B")
         stray = [p for p in ROOT.rglob("__pycache__") if ".git" not in p.parts and "node_modules" not in p.parts]
         self.assertEqual(stray, [], "stray __pycache__ directories")
