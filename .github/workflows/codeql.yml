@@ -44,7 +44,9 @@ jobs:
     name: Analyze Swift
     # Must be macOS: Swift analysis needs the real toolchain and AppKit/
     # SwiftUI SDKs, which no Linux runner has.
-    runs-on: macos-15
+    # Same image as ci.yml. The app uses macOS 26+ SDK APIs (for example
+    # SCScreenshotConfiguration) that the macos-15 image's Xcode 16.4 lacks.
+    runs-on: xcode-27
     timeout-minutes: 45
 
     steps:
