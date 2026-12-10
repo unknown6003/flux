@@ -10,10 +10,12 @@ cannot silently stop catching what it claims to catch.
 """
 import ast
 import json
+import os
 import random
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -58,12 +60,26 @@ JS_SUFFIXES = (".js", ".mjs", ".cjs")
 
 
 # ---- Helpers ----------------------------------------------------------------
+WALK_SKIP = {".git", "node_modules", "__pycache__", ".build", "DerivedData", "build", "dist"}
+
+
 def tracked_files():
-    out = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z"],
-        capture_output=True, check=True, timeout=TOOL_TIMEOUT,
-    ).stdout
-    files = [p for p in out.decode("utf-8").split("\0") if p]
+    """Tracked files from git; a plain tree walk when run from a source archive."""
+    files = None
+    try:
+        top = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, check=True, timeout=TOOL_TIMEOUT).stdout.strip()
+        if Path(top).resolve() == ROOT:
+            out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"],
+                                 capture_output=True, check=True, timeout=TOOL_TIMEOUT).stdout
+            files = [p for p in out.decode("utf-8").split("\0") if p]
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    if files is None:
+        files = []
+        for base, dirs, names in os.walk(ROOT):
+            dirs[:] = [d for d in dirs if d not in WALK_SKIP]
+            files += [os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, "/") for n in names]
     return sorted(p for p in files if (ROOT / p).is_file())
 
 
@@ -365,8 +381,10 @@ class TrackedFileGates(unittest.TestCase):
                     self.assertTrue((ROOT / match.group(1)).is_file(), "referenced script is missing")
 
     def test_no_pycache_directories_in_worktree(self):
+        if not sys.dont_write_bytecode:
+            self.skipTest("bytecode writing is enabled; run with PYTHONDONTWRITEBYTECODE=1 python3 -B")
         stray = [p for p in ROOT.rglob("__pycache__") if ".git" not in p.parts and "node_modules" not in p.parts]
-        self.assertEqual(stray, [], "run tests with PYTHONDONTWRITEBYTECODE=1 python3 -B")
+        self.assertEqual(stray, [], "stray __pycache__ directories")
 
 
 class SwiftPackageStructure(unittest.TestCase):
