@@ -162,9 +162,15 @@ def strip_jsonc(text):
             end = text.find("*/", i + 2)
             i = n if end < 0 else end + 2
         else:
+            if c in "}]":  # drop a trailing comma; string tokens never equal ","
+                k = len(out) - 1
+                while k >= 0 and out[k].isspace():
+                    k -= 1
+                if k >= 0 and out[k] == ",":
+                    del out[k]
             out.append(c)
             i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+    return "".join(out)
 
 
 def reject_duplicate_keys(pairs):
@@ -516,10 +522,11 @@ class DetectorSelfTests(unittest.TestCase):
     def test_strip_jsonc_handles_comments_and_trailing_commas(self):
         text = '{\n // c\n "u": "http://x//y", /* b */ "a": [1, 2,],\n}'
         self.assertEqual(load_json(text, jsonc=True), {"u": "http://x//y", "a": [1, 2]})
+        self.assertEqual(load_json('{"s": "x,}", "t": ["y, ]", 1, /* c */ ], }', jsonc=True), {"s": "x,}", "t": ["y, ]", 1]})
 
     def test_strip_jsonc_round_trips_random_documents(self):
         rng = random.Random(SEED)
-        words = ["a", "b//c", "d/*e*/", 'q\\"uote', "tab\\t", "snow☃", ""]
+        words = ["a", "b//c", "d/*e*/", 'q\\"uote', "tab\\t", "snow☃", "", "x,}", "y, }"]
 
         def value(depth):
             kind = rng.randrange(6 if depth < 3 else 4)
