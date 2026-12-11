@@ -1,5 +1,5 @@
 import AppKit
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 
 /// Diagnostic only. No app delegate, inventory, settings, services or analytics.
 /// The caller supplies an explicit top-band rectangle and an empty private folder.

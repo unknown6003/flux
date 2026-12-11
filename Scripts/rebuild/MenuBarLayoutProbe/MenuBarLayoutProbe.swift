@@ -1,5 +1,5 @@
 import AppKit
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 import Vision
 
 /// A finite fixture, never the product app. It touches only its three status

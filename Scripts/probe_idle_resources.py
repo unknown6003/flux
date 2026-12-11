@@ -126,7 +126,11 @@ def build(ref, label, output, scratch):
     info = plistlib.loads((source / "Resources/Info.plist").read_bytes())
     info["CFBundleIdentifier"] = "com.flux.idle-resources." + label
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    log = run(["xcrun", "swiftc", "-O", "-swift-version", "5", *map(str, files), "-o", str(binary)], 240)
+    # -Onone, not -O: pass/fail is the history file's bytes and mtime, which
+    # optimisation cannot change, and CPU/RSS are auxiliary only. Two -O
+    # builds of the whole app took ~5.5 of the step's 6 minutes on a loaded
+    # runner; -Onone halves that compile time.
+    log = run(["xcrun", "swiftc", "-Onone", "-swift-version", "5", *map(str, files), "-o", str(binary)], 240)
     log += run(["codesign", "--force", "--sign", "-", str(app)], 30)
     (output / (label + "-build.log")).write_text(log)
     return binary

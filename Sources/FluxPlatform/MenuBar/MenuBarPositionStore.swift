@@ -199,20 +199,35 @@ public actor MenuBarPositionStore {
         return MenuBarPositionOrder.isPlaced(item: order.item, left: order.left, right: order.right, positions: order.positions)
     }
 
+    // A Result switch, not a do/catch with an enum-case pattern: Swift 6.3.3
+    // (Xcode 26.6, used by CodeQL) crashes in SILGen ownership verification on
+    // a typed-throws catch pattern. Swift 6.4 compiles both.
+    private static func positionKey(for id: MenuBarItemID, identities: [MenuBarPositionIdentity],
+                                    keys: Set<String>) throws -> String {
+        let lookup = Result<String, MenuBarMoveFailure>(catching: { () throws(MenuBarMoveFailure) -> String in
+            try MenuBarPositionIdentity.key(for: id, in: identities, keys: keys)
+        })
+        switch lookup {
+        case .success(let key):
+            return key
+        case .failure(.positionIdentityUnavailable):
+            if identities.first(where: { $0.item == id })?.legacyPositions.isEmpty == true,
+               MenuBarLegacyOrderAccess.file(for: id.application) != nil {
+                throw MenuBarMoveFailure.legacyPositionAccessRequired(id.application)
+            }
+            throw MenuBarMoveFailure.positionIdentityUnavailable
+        case .failure(let failure):
+            throw failure
+        }
+    }
+
     private func placement(_ move: MenuBarItemMove, raw: [String: Any], identities: [MenuBarPositionIdentity]) throws
         -> (item: String, left: String?, right: String?, positions: [String: Double]) {
         var positions = weights(raw)
         let identities = resolvedIdentities(identities)
         let keys = Set(positions.keys)
         func key(for id: MenuBarItemID) throws -> String {
-            do { return try MenuBarPositionIdentity.key(for: id, in: identities, keys: keys) }
-            catch MenuBarMoveFailure.positionIdentityUnavailable {
-                if identities.first(where: { $0.item == id })?.legacyPositions.isEmpty == true,
-                   MenuBarLegacyOrderAccess.file(for: id.application) != nil {
-                    throw MenuBarMoveFailure.legacyPositionAccessRequired(id.application)
-                }
-                throw MenuBarMoveFailure.positionIdentityUnavailable
-            }
+            try Self.positionKey(for: id, identities: identities, keys: keys)
         }
         let item = try key(for: move.item)
         let leftID = move.intent == .group ? nil : move.left
