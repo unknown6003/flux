@@ -204,7 +204,10 @@ public actor MenuBarPositionStore {
     // a typed-throws catch pattern. Swift 6.4 compiles both.
     private static func positionKey(for id: MenuBarItemID, identities: [MenuBarPositionIdentity],
                                     keys: Set<String>) throws -> String {
-        switch Result(catching: { try MenuBarPositionIdentity.key(for: id, in: identities, keys: keys) }) {
+        let lookup = Result<String, MenuBarMoveFailure>(catching: {
+            try MenuBarPositionIdentity.key(for: id, in: identities, keys: keys)
+        })
+        switch lookup {
         case .success(let key):
             return key
         case .failure(.positionIdentityUnavailable):
