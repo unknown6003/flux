@@ -199,18 +199,22 @@ public actor MenuBarPositionStore {
         return MenuBarPositionOrder.isPlaced(item: order.item, left: order.left, right: order.right, positions: order.positions)
     }
 
-    // A static helper, not a capturing nested function: Swift 6.3.3 (Xcode 26.6,
-    // used by CodeQL) crashes in SILGen ownership verification on the nested
-    // form with its typed catch. Swift 6.4 compiles both.
+    // A Result switch, not a do/catch with an enum-case pattern: Swift 6.3.3
+    // (Xcode 26.6, used by CodeQL) crashes in SILGen ownership verification on
+    // a typed-throws catch pattern. Swift 6.4 compiles both.
     private static func positionKey(for id: MenuBarItemID, identities: [MenuBarPositionIdentity],
                                     keys: Set<String>) throws -> String {
-        do { return try MenuBarPositionIdentity.key(for: id, in: identities, keys: keys) }
-        catch MenuBarMoveFailure.positionIdentityUnavailable {
+        switch Result(catching: { try MenuBarPositionIdentity.key(for: id, in: identities, keys: keys) }) {
+        case .success(let key):
+            return key
+        case .failure(.positionIdentityUnavailable):
             if identities.first(where: { $0.item == id })?.legacyPositions.isEmpty == true,
                MenuBarLegacyOrderAccess.file(for: id.application) != nil {
                 throw MenuBarMoveFailure.legacyPositionAccessRequired(id.application)
             }
             throw MenuBarMoveFailure.positionIdentityUnavailable
+        case .failure(let failure):
+            throw failure
         }
     }
 
