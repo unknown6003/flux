@@ -21,8 +21,24 @@ on:
   # the findings are useful, since that's where they render as annotations.
   push:
     branches: [main]
+    paths:
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'Sources/**'
+      - 'Scripts/rebuild/**/*.swift'
+      - 'Scripts/rebuild/**/*.c'
+      - 'Scripts/rebuild/**/*.h'
+      - '.github/workflows/codeql.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'Package.swift'
+      - 'Package.resolved'
+      - 'Sources/**'
+      - 'Scripts/rebuild/**/*.swift'
+      - 'Scripts/rebuild/**/*.c'
+      - 'Scripts/rebuild/**/*.h'
+      - '.github/workflows/codeql.yml'
   schedule:
     # Weekly, so newly-published queries reach existing code without waiting
     # for someone to touch the file they apply to. Monday 06:00 UTC.
