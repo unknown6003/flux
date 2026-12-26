@@ -99,7 +99,8 @@ def main():
                     cwd=root, text=True, timeout=15))
                 paths[index] = old
         binary = temporary / "FluxDrawerResponseProbe"
-        run(["xcrun", "swiftc", "-swift-version", "5", str(main),
+        run(["xcrun", "swiftc", "-Onone", "-whole-module-optimization",
+             "-swift-version", "5", str(main),
              *map(str, paths), "-o", str(binary)], 180)
         print(run([str(binary)], 15, capture=True), end="")
 
