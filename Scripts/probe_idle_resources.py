@@ -29,6 +29,7 @@ Requires a disposable GitHub macOS desktop and a built app bundle, exactly like
 ``probe_app_performance.py``. Measurement only; it changes nothing in the app.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -126,11 +127,12 @@ def build(ref, label, output, scratch):
     info = plistlib.loads((source / "Resources/Info.plist").read_bytes())
     info["CFBundleIdentifier"] = "com.flux.idle-resources." + label
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    # -Onone, not -O: pass/fail is the history file's bytes and mtime, which
-    # optimisation cannot change, and CPU/RSS are auxiliary only. Two -O
-    # builds of the whole app took ~5.5 of the step's 6 minutes on a loaded
-    # runner; -Onone halves that compile time.
-    log = run(["xcrun", "swiftc", "-Onone", "-swift-version", "5", *map(str, files), "-o", str(binary)], 240)
+    # -Onone -whole-module-optimization, not -O: pass/fail is the history file's
+    # bytes and mtime, which optimisation cannot change, and CPU/RSS are
+    # auxiliary only. Whole-module mode parses all files and imports SDK modules
+    # once per binary instead of once per file while staying unoptimised.
+    log = run(["xcrun", "swiftc", "-Onone", "-whole-module-optimization",
+               "-swift-version", "5", *map(str, files), "-o", str(binary)], 240)
     log += run(["codesign", "--force", "--sign", "-", str(app)], 30)
     (output / (label + "-build.log")).write_text(log)
     return binary
@@ -231,8 +233,10 @@ def main():
             shutil.copy2(HISTORY_PATH, backup)
         with tempfile.TemporaryDirectory(prefix="flux-idle-resources-") as temporary:
             scratch = Path(temporary)
-            binaries = {label: build(ref, label, output, scratch)
-                        for label, ref in (("baseline", baseline), ("candidate", candidate))}
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = {label: pool.submit(build, ref, label, output, scratch)
+                           for label, ref in (("baseline", baseline), ("candidate", candidate))}
+                binaries = {label: future.result() for label, future in futures.items()}
             for label in ("baseline", "candidate"):
                 before = seed_history()  # re-seed per copy so a rewrite is attributable
                 result = launch(binaries[label], output / f"{label}-run", args.seconds)
