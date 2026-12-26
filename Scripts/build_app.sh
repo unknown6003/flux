@@ -19,7 +19,7 @@ VENDOR_MRA="$ROOT/Vendor/mediaremote-adapter"
 MRA_BUILD_DIR="$OUT_DIR/mediaremote-adapter-build"
 
 echo "▶ Compiling ($CONFIG)…"
-swift build -c "$CONFIG"
+swift build -c "$CONFIG" --product "$APP_NAME"
 BIN_PATH="$(swift build -c "$CONFIG" --show-bin-path)"
 
 echo "▶ Rendering app icon…"
